@@ -1,0 +1,65 @@
+services:
+  garage:
+    image: dxflrs/garage:v2.3.0
+    container_name: garage-container
+    restart: unless-stopped
+    ports:
+      - "3900:3900"
+      - "3901:3901"
+      - "3902:3902"
+      - "3903:3903"
+    volumes:
+      - garage_data:/var/lib/garage/
+      - ./garage.toml:/etc/garage.toml
+    environment:
+      - GARAGE_DEFAULT_ACCESS_KEY=localgarageadmin
+      - GARAGE_DEFAULT_SECRET_KEY=localgarageadmin
+      - GARAGE_DEFAULT_BUCKET=bucket1
+    command: /garage server --single-node --default-bucket
+
+  spark-master:
+    image: apache/spark-connect:3.5.1
+    build: ./connect
+    container_name: spark-master
+    ports:
+      - "8080:8080" # Spark Master web UI
+      - "7077:7077" # Spark Master port
+      - "4040:4040" # Spark application UI
+      - "15002:15002" # Spark Connect web UI
+    # command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    command: /opt/spark/sbin/start-connect-server-custom.sh
+    volumes:
+      - spark-data:/opt/spark/work-dir
+
+  spark-worker-1:
+    image: apache/spark:3.5.1
+    container_name: spark-worker-1
+    depends_on:
+      - spark-master
+    environment:
+      - SPARK_WORKER_MEMORY=2g
+      - SPARK_WORKER_CORES=2
+    command: >
+      /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
+      spark://spark-master:7077
+    volumes:
+      - spark-data:/opt/spark/work-dir
+
+  spark-worker-2:
+    image: apache/spark:3.5.1
+    container_name: spark-worker-2
+    depends_on:
+      - spark-master
+    environment:
+      - SPARK_WORKER_MEMORY=2g
+      - SPARK_WORKER_CORES=2
+    command: >
+      /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
+      spark://spark-master:7077
+    volumes:
+      - spark-data:/opt/spark/work-dir
+
+volumes:
+  spark-data:
+  garage_data:
+  notebooks:
