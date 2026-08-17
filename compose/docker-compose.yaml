@@ -10,19 +10,31 @@ services:
       - "3903:3903"
     volumes:
       - garage_data:/var/lib/garage/
-      - ./garage.toml:/etc/garage.toml
+      - ./garage.toml:/etc/garage.toml:ro
     environment:
       - GARAGE_DEFAULT_ACCESS_KEY=localgarageadmin
       - GARAGE_DEFAULT_SECRET_KEY=localgarageadmin
       - GARAGE_DEFAULT_BUCKET=bucket1
     command: /garage server --single-node --default-bucket
 
+  garage-webui:
+    image: khairul169/garage-webui:latest
+    container_name: garage-webui
+    restart: unless-stopped
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+    ports:
+      - 3909:3909
+    environment:
+      API_BASE_URL: "http://garage:3903"
+      S3_ENDPOINT_URL: "http://garage:3900"
+
   spark-master:
-    image: apache/spark-connect:3.5.1
+    image: local/spark-connect:3.5.0
     build: ./connect
     container_name: spark-master
     ports:
-      - "8080:8080" # Spark Master web UI
+      - "8070:8080" # Spark Master web UI
       - "7077:7077" # Spark Master port
       - "4040:4040" # Spark application UI
       - "15002:15002" # Spark Connect web UI
@@ -32,13 +44,16 @@ services:
       - spark-data:/opt/spark/work-dir
 
   spark-worker-1:
-    image: apache/spark:3.5.1
+    image: local/spark-connect:3.5.0
+    build: ./connect
     container_name: spark-worker-1
     depends_on:
       - spark-master
     environment:
       - SPARK_WORKER_MEMORY=2g
       - SPARK_WORKER_CORES=2
+      - SPARK_EXECUTOR_CLASSPATH=/opt/spark/jars/*
+      - SPARK_DAEMON_JAVA_OPTS=-Dspark.executor.userClassPathFirst=true
     command: >
       /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
       spark://spark-master:7077
@@ -46,20 +61,36 @@ services:
       - spark-data:/opt/spark/work-dir
 
   spark-worker-2:
-    image: apache/spark:3.5.1
+    image: local/spark-connect:3.5.0
+    build: ./connect
     container_name: spark-worker-2
     depends_on:
       - spark-master
     environment:
       - SPARK_WORKER_MEMORY=2g
       - SPARK_WORKER_CORES=2
+      - SPARK_EXECUTOR_CLASSPATH=/opt/spark/jars/*
+      - SPARK_DAEMON_JAVA_OPTS=-Dspark.executor.userClassPathFirst=true
     command: >
       /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
       spark://spark-master:7077
     volumes:
       - spark-data:/opt/spark/work-dir
 
+
+  jupyter-server:
+    image: local/pyspark-notebook:spark-3.5.0-beam-2.70.0
+    build: ./jupyter-beam
+    container_name: jupyter-server
+    ports:
+      - "8071:8888" # Jupyter Lab UI
+    command: jupyter lab --ServerApp.custom_display_url='http://localhost:8071'
+    volumes:
+      - ./src:/home/jovyan/work
+      - ./connect/jars/:/opt/spark/jars
+
+
+
 volumes:
   spark-data:
   garage_data:
-  notebooks:
