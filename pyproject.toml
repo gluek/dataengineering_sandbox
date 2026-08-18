@@ -3,6 +3,8 @@ name = "data-engineering"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+    "apache-airflow-providers-amazon>=9.34.0",
+    "apache-airflow[amazon,aws]==3.3.1",
     "boto3>=1.43.42",
     "bs4>=0.0.2",
     "cmake>=4.4.2",

@@ -1,15 +1,15 @@
+name: datasandbox
+
 services:
   garage:
     image: dxflrs/garage:v2.3.0
-    container_name: garage-container
-    restart: unless-stopped
     ports:
       - "3900:3900"
       - "3901:3901"
       - "3902:3902"
       - "3903:3903"
     volumes:
-      - garage_data:/var/lib/garage/
+      - garage-data:/var/lib/garage/
       - ./garage.toml:/etc/garage.toml:ro
     environment:
       - GARAGE_DEFAULT_ACCESS_KEY=localgarageadmin
@@ -19,8 +19,6 @@ services:
 
   garage-webui:
     image: khairul169/garage-webui:latest
-    container_name: garage-webui
-    restart: unless-stopped
     volumes:
       - ./garage.toml:/etc/garage.toml:ro
     ports:
@@ -32,21 +30,21 @@ services:
   spark-master:
     image: local/spark-connect:3.5.0
     build: ./connect
-    container_name: spark-master
     ports:
       - "8070:8080" # Spark Master web UI
       - "7077:7077" # Spark Master port
       - "4040:4040" # Spark application UI
-      - "15002:15002" # Spark Connect web UI
+      - "15002:15002" # Spark Connect
     # command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
     command: /opt/spark/sbin/start-connect-server-custom.sh
     volumes:
       - spark-data:/opt/spark/work-dir
 
-  spark-worker-1:
+  spark-worker:
     image: local/spark-connect:3.5.0
     build: ./connect
-    container_name: spark-worker-1
+    deploy:
+      replicas: 2
     depends_on:
       - spark-master
     environment:
@@ -60,37 +58,33 @@ services:
     volumes:
       - spark-data:/opt/spark/work-dir
 
-  spark-worker-2:
-    image: local/spark-connect:3.5.0
-    build: ./connect
-    container_name: spark-worker-2
-    depends_on:
-      - spark-master
-    environment:
-      - SPARK_WORKER_MEMORY=2g
-      - SPARK_WORKER_CORES=2
-      - SPARK_EXECUTOR_CLASSPATH=/opt/spark/jars/*
-      - SPARK_DAEMON_JAVA_OPTS=-Dspark.executor.userClassPathFirst=true
-    command: >
-      /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
-      spark://spark-master:7077
+  airflow:
+    image: apache/airflow:latest-python3.11
+    ports:
+      - "8072:8080"
     volumes:
-      - spark-data:/opt/spark/work-dir
-
+      - ./work/airflow:/opt/airflow/dags
+    command: standalone
+    environment:
+      - _AIRFLOW_DB_MIGRATE=true
+      - _AIRFLOW_WWW_USER_CREATE=true
+      - _AIRFLOW_WWW_USER_USERNAME=airflow
+      - _AIRFLOW_WWW_USER_PASSWORD=sandbox
 
   jupyter-server:
     image: local/pyspark-notebook:spark-3.5.0-beam-2.70.0
     build: ./jupyter-beam
-    container_name: jupyter-server
     ports:
       - "8071:8888" # Jupyter Lab UI
-    command: jupyter lab --ServerApp.custom_display_url='http://localhost:8071'
+    command: >
+      jupyter lab
+      --ServerApp.custom_display_url='http://localhost:8071'
+    environment:
+      - JUPYTER_TOKEN=sandbox
     volumes:
       - ./src:/home/jovyan/work
       - ./connect/jars/:/opt/spark/jars
 
-
-
 volumes:
   spark-data:
-  garage_data:
+  garage-data:
